@@ -46,6 +46,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/auth/**").permitAll()
                 .requestMatchers("/health").permitAll()
+                // The Telegram bot service has no user JWT; BotController checks its shared secret instead.
+                .requestMatchers("/bot/**").permitAll()
                 .anyRequest().authenticated()
             )
             .sessionManagement(session -> session
