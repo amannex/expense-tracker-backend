@@ -59,4 +59,11 @@ public class UserService implements UserDetailsService {
         return userRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with username: " + username));
     }
-} 
+
+    @Transactional
+    public User updateCurrency(String username, String currency) {
+        User user = findByUsername(username);
+        user.setCurrency(currency);
+        return userRepository.save(user);
+    }
+}

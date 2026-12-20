@@ -39,6 +39,16 @@ public class User {
     @Size(max = 120)
     private String password;
 
+    /**
+     * ISO 4217 code the user picked for displaying amounts, e.g. "INR".
+     * Nullable so ddl-auto can add the column to existing rows safely;
+     * null means "not chosen yet" and the frontend falls back to its default.
+     * Amounts are never converted when this changes.
+     */
+    @Size(min = 3, max = 3)
+    @Column(length = 3)
+    private String currency;
+
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonBackReference("user-expenses")
     private List<Expense> expenses = new ArrayList<>();

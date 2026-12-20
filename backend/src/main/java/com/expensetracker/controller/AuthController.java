@@ -38,6 +38,7 @@ public class AuthController {
                 .token(token)
                 .username(user.getUsername())
                 .email(user.getEmail())
+                .currency(user.getCurrency())
                 .build());
     }
 
@@ -55,6 +56,7 @@ public class AuthController {
                 .token(token)
                 .username(user.getUsername())
                 .email(user.getEmail())
+                .currency(user.getCurrency())
                 .build());
     }
 } 
