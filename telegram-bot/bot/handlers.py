@@ -9,7 +9,7 @@ from typing import Callable
 
 from .backend_client import BackendClient, NotLinkedError
 from .config import Settings
-from .extractor import Expense, Outcome
+from .extractor import Expense, ModelBusyError, Outcome
 from .state import BotState
 from .telegram_api import TelegramApi
 
@@ -130,12 +130,16 @@ def _handle_message(message: dict, deps: Deps) -> None:
     if not deps.backend.is_linked(chat_id):
         deps.telegram.send_message(chat_id, LINK_HELP)
         return
-    if not deps.state.allow_claude_call(chat_id, deps.settings.max_messages_per_hour):
+    if not deps.state.allow_model_call(chat_id, deps.settings.max_messages_per_hour):
         deps.telegram.send_message(chat_id, "You've sent a lot of messages this hour. Please try again a bit later.")
         return
 
     today = deps.now().astimezone(deps.settings.timezone).date()
-    outcome = deps.extract(text, today)
+    try:
+        outcome = deps.extract(text, today)
+    except ModelBusyError:
+        deps.telegram.send_message(chat_id, "I'm getting too many requests right now. Please send that again in a minute.")
+        return
     log.info("chat=%s items=%d confirm=%s tokens=%d/%d", chat_id, len(outcome.expenses),
              outcome.needs_confirmation, outcome.input_tokens, outcome.output_tokens)
 

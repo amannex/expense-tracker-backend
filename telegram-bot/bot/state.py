@@ -37,7 +37,7 @@ class BotState:
                 self._seen_updates.popitem(last=False)
             return True
 
-    def allow_claude_call(self, chat_id: int, per_hour: int) -> bool:
+    def allow_model_call(self, chat_id: int, per_hour: int) -> bool:
         now = self._clock()
         with self._lock:
             calls = self._calls.setdefault(chat_id, deque())

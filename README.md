@@ -12,7 +12,7 @@ Spring Boot REST API for the Expense Tracker application. The frontend is mainta
 - MySQL persistence with Spring Data JPA
 - Configurable CORS for the deployed frontend
 - Public `/api/health` endpoint
-- Telegram bot that logs expenses from chat messages using Claude (see [`telegram-bot/`](telegram-bot/README.md))
+- Telegram bot that logs expenses from chat messages using Gemini (see [`telegram-bot/`](telegram-bot/README.md))
 - Docker and Render deployment support
 
 ## Technology stack

@@ -1,19 +1,21 @@
-"""Turn a free-text (often Hinglish) message into validated expenses using Claude.
+"""Turn a free-text (often Hinglish) message into validated expenses using an LLM.
 
 Two layers:
-1. Claude returns JSON that must match `ExtractionResult` (structured outputs,
-   so the shape is guaranteed and parsed into Pydantic).
+1. The model returns JSON that must match `ExtractionResult` (structured output
+   with a JSON schema), parsed into Pydantic.
 2. `validate()` re-checks every value in plain code (amount, date, category)
    and decides whether the bot must ask the user before saving.
+
+The model call itself sits behind the small `ModelClient` interface, so the
+provider (Gemini today) can be swapped without touching this logic.
 """
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Literal
+from typing import Literal, Protocol
 
-import anthropic
 from pydantic import BaseModel, Field
 
 CATEGORIES = (
@@ -90,25 +92,25 @@ def build_user_prompt(text: str, today: date) -> str:
     return f"Today is {today.isoformat()} ({today.strftime('%A')}).\n<message>\n{text}\n</message>"
 
 
-def call_claude(client: anthropic.Anthropic, model: str, text: str, today: date) -> tuple[ExtractionResult | None, int, int]:
-    """One Messages API call. Returns (parsed result or None on refusal, input tokens, output tokens)."""
-    response = client.messages.parse(
-        model=model,
-        max_tokens=2048,
-        system=SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": build_user_prompt(text, today)}],
-        output_format=ExtractionResult,
-        # Extraction is simple: low effort keeps it fast and cheap.
-        output_config={"effort": "low"},
-    )
-    usage = response.usage
-    if response.stop_reason == "refusal" or response.parsed_output is None:
-        return None, usage.input_tokens, usage.output_tokens
-    return response.parsed_output, usage.input_tokens, usage.output_tokens
+class ModelBusyError(Exception):
+    """The model provider is rate-limiting us (e.g. free-tier quota used up)."""
+
+
+@dataclass
+class ModelReply:
+    result: ExtractionResult | None  # None if the model gave no usable JSON (blocked, empty, invalid)
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+class ModelClient(Protocol):
+    """Anything that can turn (system prompt, user prompt) into an ExtractionResult."""
+
+    def extract(self, system_prompt: str, user_prompt: str) -> ModelReply: ...
 
 
 def validate(result: ExtractionResult | None, today: date, confirm_above: float) -> Outcome:
-    """Check Claude's output in code. Anything doubtful means we ask before saving."""
+    """Check the model's output in code. Anything doubtful means we ask before saving."""
     outcome = Outcome()
     if result is None:
         outcome.question = "Sorry, I couldn't read that. Try something like: chai 20, auto 150 kal"
@@ -150,8 +152,8 @@ def validate(result: ExtractionResult | None, today: date, confirm_above: float)
     return outcome
 
 
-def extract(client: anthropic.Anthropic, model: str, text: str, today: date, confirm_above: float) -> Outcome:
-    result, tokens_in, tokens_out = call_claude(client, model, text, today)
-    outcome = validate(result, today, confirm_above)
-    outcome.input_tokens, outcome.output_tokens = tokens_in, tokens_out
+def extract(model: ModelClient, text: str, today: date, confirm_above: float) -> Outcome:
+    reply = model.extract(SYSTEM_PROMPT, build_user_prompt(text, today))
+    outcome = validate(reply.result, today, confirm_above)
+    outcome.input_tokens, outcome.output_tokens = reply.input_tokens, reply.output_tokens
     return outcome

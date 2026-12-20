@@ -80,7 +80,7 @@ def test_clear_expense_is_saved_and_confirmed():
     assert calls[0][1] == date(2026, 12, 20)
 
 
-def test_unlinked_chat_does_not_call_claude():
+def test_unlinked_chat_does_not_call_the_model():
     deps, calls = make(linked=False)
     handle_update(msg("chai 20"), deps)
     assert calls == [] and "isn't linked" in deps.telegram.sent[-1][1]
@@ -162,3 +162,16 @@ def test_errors_are_reported_not_raised():
     deps.extract = boom
     handle_update(msg("chai 20"), deps)
     assert "went wrong" in deps.telegram.sent[-1][1]
+
+
+def test_model_quota_message():
+    from bot.extractor import ModelBusyError
+
+    deps, _ = make()
+
+    def busy(text, today):
+        raise ModelBusyError("429")
+
+    deps.extract = busy
+    handle_update(msg("chai 20"), deps)
+    assert "too many requests" in deps.telegram.sent[-1][1]

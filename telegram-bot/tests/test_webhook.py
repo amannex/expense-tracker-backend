@@ -4,7 +4,7 @@ from bot import main
 
 
 def test_webhook_rejects_missing_or_wrong_secret(monkeypatch):
-    for name, value in {"ANTHROPIC_API_KEY": "x", "TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_WEBHOOK_SECRET": "hook-secret",
+    for name, value in {"GEMINI_API_KEY": "x", "TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_WEBHOOK_SECRET": "hook-secret",
                         "BACKEND_URL": "http://b", "BOT_API_SECRET": "s"}.items():
         monkeypatch.setenv(name, value)
     main.get_deps.cache_clear()

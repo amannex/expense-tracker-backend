@@ -6,12 +6,12 @@ import logging
 from datetime import datetime, timezone
 from functools import lru_cache
 
-import anthropic
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 
 from . import extractor
 from .backend_client import BackendClient
 from .config import Settings
+from .gemini_client import GeminiModel
 from .handlers import Deps, handle_update
 from .state import BotState
 from .telegram_api import TelegramApi
@@ -23,14 +23,13 @@ app = FastAPI(title="Expense Tracker Telegram bot")
 @lru_cache
 def get_deps() -> Deps:
     settings = Settings.from_env()
-    client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
+    model = GeminiModel(settings.gemini_model)  # reads GEMINI_API_KEY
     return Deps(
         settings=settings,
         telegram=TelegramApi(settings.telegram_bot_token),
         backend=BackendClient(settings.backend_url, settings.bot_api_secret),
         state=BotState(),
-        extract=lambda text, today: extractor.extract(client, settings.claude_model, text, today,
-                                                      settings.confirm_above),
+        extract=lambda text, today: extractor.extract(model, text, today, settings.confirm_above),
         now=lambda: datetime.now(timezone.utc),
     )
 
@@ -52,6 +51,6 @@ async def telegram_webhook(
             expected, x_telegram_bot_api_secret_token.encode()):
         raise HTTPException(status_code=401)
     update = await request.json()
-    # Reply 200 at once; Claude and the backend (which may be waking up) run afterwards.
+    # Reply 200 at once; the model and the backend (which may be waking up) run afterwards.
     background.add_task(handle_update, update, deps)
     return {"ok": True}

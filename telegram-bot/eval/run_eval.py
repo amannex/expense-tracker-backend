@@ -1,8 +1,8 @@
 """Measure how well the extractor handles the labeled sample messages.
 
-Usage (needs ANTHROPIC_API_KEY; one full run with Haiku 5.5 costs well under $0.01):
-    python eval/run_eval.py                       # default model
-    python eval/run_eval.py --model claude-sonnet-5-5 --out eval/results-sonnet.json
+Usage (needs GEMINI_API_KEY; a full run is 50 requests, which fits in the free tier):
+    python eval/run_eval.py                                   # default model
+    python eval/run_eval.py --model gemini-3.5-flash-lite --out eval/results-3.5.json
 
 What is scored per message (descriptions are free text and not graded):
 - items:      expected amounts found, and nothing extra (precision / recall on amounts)
@@ -17,17 +17,17 @@ import argparse
 import json
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from bot.config import DEFAULT_MODEL  # noqa: E402
-from bot.extractor import Outcome, extract  # noqa: E402
+from bot.extractor import ModelBusyError, Outcome, extract  # noqa: E402
 
-# USD per million tokens (input, output), prompts under 100K tokens.
-PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0)}
+# Paid-tier USD per million tokens (input, output), to show what the run would cost without the free tier.
+PRICES = {"gemini-3.1-flash-lite": (0.25, 1.50), "gemini-3.5-flash-lite": (0.30, 2.50),
+          "gemini-2.5-flash-lite": (0.10, 0.40)}
 CONFIRM_ABOVE = 5000.0
 
 
@@ -82,24 +82,39 @@ def main() -> None:
     parser.add_argument("--samples", default=str(Path(__file__).with_name("samples.jsonl")))
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--out", default=str(Path(__file__).with_name("results.json")))
+    parser.add_argument("--delay", type=float, default=4.0,
+                        help="seconds between requests, to stay under free-tier requests-per-minute limits")
     args = parser.parse_args()
 
-    import anthropic  # imported here so the scoring functions can be tested without it
+    from bot.gemini_client import GeminiModel  # imported here so scoring can be tested without the SDK
 
-    client = anthropic.Anthropic()
+    model = GeminiModel(args.model)
     samples = [json.loads(line) for line in Path(args.samples).read_text().splitlines() if line.strip()]
     samples = samples[: args.limit]
 
     def run(sample):
-        start = time.perf_counter()
-        outcome = extract(client, args.model, sample["text"], date.fromisoformat(sample["today"]), CONFIRM_ABOVE)
+        today = date.fromisoformat(sample["today"])
+        for attempt in range(3):
+            start = time.perf_counter()
+            try:
+                outcome = extract(model, sample["text"], today, CONFIRM_ABOVE)
+                break
+            except ModelBusyError:
+                if attempt == 2:
+                    raise
+                print("Rate limited, waiting 60 s...")
+                time.sleep(60)
         row = score(sample, outcome)
         row["latency_s"] = round(time.perf_counter() - start, 2)
         row["tokens"] = [outcome.input_tokens, outcome.output_tokens]
         return row
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        rows = list(pool.map(run, samples))
+    rows = []
+    for i, sample in enumerate(samples):
+        if i:
+            time.sleep(args.delay)
+        rows.append(run(sample))
+        print(f"{i + 1}/{len(samples)}", end="\r", flush=True)
 
     summary = summarize(rows)
     tokens_in = sum(r["tokens"][0] for r in rows)
@@ -110,7 +125,7 @@ def main() -> None:
         "model": args.model,
         "median_latency_s": latencies[len(latencies) // 2],
         "tokens": {"input": tokens_in, "output": tokens_out},
-        "cost_usd": round((tokens_in * price_in + tokens_out * price_out) / 1e6, 5) if price_in else None,
+        "paid_tier_cost_usd": round((tokens_in * price_in + tokens_out * price_out) / 1e6, 5) if price_in else None,
     })
 
     for r in rows:
