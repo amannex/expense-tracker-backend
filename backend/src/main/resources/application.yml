@@ -24,4 +24,6 @@ server:
 
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  # Shared secret the Telegram bot service sends in X-Bot-Secret. Unset = bot endpoints disabled.
+  bot-api-secret: ${BOT_API_SECRET:}
 
