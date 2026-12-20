@@ -1,5 +1,6 @@
 package com.expensetracker.service;
 
+import com.expensetracker.exception.ResourceNotFoundException;
 import com.expensetracker.model.Expense;
 import com.expensetracker.model.User;
 import com.expensetracker.repository.ExpenseRepository;
@@ -39,12 +40,7 @@ public class ExpenseService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        Expense existingExpense = expenseRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Expense not found"));
-
-        if (!existingExpense.getUser().getId().equals(user.getId())) {
-            throw new RuntimeException("You don't have permission to update this expense");
-        }
+        Expense existingExpense = findOwnedExpense(id, user);
 
         existingExpense.setCategory(updatedExpense.getCategory());
         existingExpense.setAmount(updatedExpense.getAmount());
@@ -59,17 +55,10 @@ public class ExpenseService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        Expense expense = expenseRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Expense not found"));
-
-        if (!expense.getUser().getId().equals(user.getId())) {
-            throw new RuntimeException("You don't have permission to delete this expense");
-        }
-
-        expenseRepository.deleteByIdAndUser(id, user);
+        Expense expense = findOwnedExpense(id, user);
+        expenseRepository.delete(expense);
     }
     public List<Expense> getExpensesOfDateRange( String username, String startDate, String endDate){
-        System.out.println(username);
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         DateTimeFormatter formatter = DateTimeFormatter.ISO_LOCAL_DATE;
@@ -101,9 +90,19 @@ public class ExpenseService {
         return expenseRepository.findByCategoryAndDateAndUser(category,dateF,user);
     }
 
+    @Transactional(readOnly = true)
     public Expense getExpenseById(Long id, String name) {
         User user = userRepository.findByUsername(name)
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        return expenseRepository.findByIdAndUser(id, user);
+        return findOwnedExpense(id, user);
+    }
+
+    // Another user's expense is reported as "not found" so the API doesn't reveal which ids exist.
+    private Expense findOwnedExpense(Long id, User user) {
+        Expense expense = expenseRepository.findByIdAndUser(id, user);
+        if (expense == null) {
+            throw new ResourceNotFoundException("Expense not found");
+        }
+        return expense;
     }
 }

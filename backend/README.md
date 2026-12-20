@@ -46,9 +46,12 @@ JWT_SECRET=replace-with-a-long-random-secret
 JWT_EXPIRATION=86400000
 FRONTEND_URL=http://localhost:5173
 PORT=8080
+SHOW_SQL=false
 ```
 
-`FRONTEND_URL` may contain a comma-separated list of allowed frontend origins. Never commit production database credentials or `JWT_SECRET`.
+`DB_PASSWORD` and `JWT_SECRET` have no built-in defaults, so the app refuses to start until they are set. `FRONTEND_URL` may contain a comma-separated list of allowed frontend origins. Set `SHOW_SQL=true` to log SQL statements while debugging. Never commit production database credentials or `JWT_SECRET`.
+
+Protected endpoints return `401 Unauthorized` when the bearer token is missing, invalid or expired. Requests for an expense that doesn't exist or belongs to another user return `404 Not Found`.
 
 ## Run locally
 
