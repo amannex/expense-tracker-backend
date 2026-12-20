@@ -41,7 +41,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (Exception e) {
-            log.error("Cannot set user authentication: {}", e);
+            log.debug("Rejected JWT: {}", e.getMessage());
         }
 
         filterChain.doFilter(request, response);
